@@ -5,6 +5,7 @@ import { connection } from "next/server";
 import { fetchPublishedPost } from "@/api/services/public/posts.service";
 import { fetchInitialBlocks } from "@/api/services/public/blocks.service";
 import { PostViewTracker } from "@/components/post-view-tracker";
+import { sanitizePostHtml } from "@/lib/tinyMCE-html.test";
 import type { Block } from "@/types/block.type";
 
 /**
@@ -37,6 +38,10 @@ function formatDate(iso: string): string | null {
 /**
  * Renders a single content block for the post body.
  *
+ * Text blocks contain HTML produced by the TinyMCE editor. It is always passed
+ * through `sanitizePostHtml` before `dangerouslySetInnerHTML`, which makes this
+ * the only place where raw HTML is rendered.
+ *
  * @param props - The block to render.
  * @returns A JSX element representing the block content.
  */
@@ -57,7 +62,12 @@ function BlockView({ block }: { block: Block }) {
     return null;
   }
 
-  return <p className="leading-7">{block.content}</p>;
+  return (
+    <div
+      className="post-content"
+      dangerouslySetInnerHTML={{ __html: sanitizePostHtml(block.content) }}
+    />
+  );
 }
 
 /**

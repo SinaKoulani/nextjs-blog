@@ -15,11 +15,26 @@ const {
   postsControllerRemove,
 } = getPosts();
 
+/**
+ * Creates a post and defensively reads its numeric id from the response.
+ * Swagger currently defines no response schema for POST /posts, so the id may
+ * not be returned and is represented as null.
+ */
 export function createPost(
   data: CreatePostDto,
-): Promise<HttpResponseType<void>> {
+): Promise<HttpResponseType<{ id: number | null }>> {
   return safeCall(async () => {
-    await postsControllerCreate(data);
+    const result: unknown = await postsControllerCreate(data);
+
+    if (typeof result === "object" && result !== null && "id" in result) {
+      const id = result.id;
+
+      if (typeof id === "number" && Number.isInteger(id) && id > 0) {
+        return { id };
+      }
+    }
+
+    return { id: null };
   });
 }
 

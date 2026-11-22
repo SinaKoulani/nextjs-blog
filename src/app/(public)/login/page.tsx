@@ -3,7 +3,7 @@
 import { Suspense, useState, type FormEvent } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { LoginForm } from "@/components/shadcn/login-form";
-import { loginSchema } from "@/lib/validations/auth-test";
+import { loginSchema } from "@/lib/validations/auth.test";
 import { getAuth } from "@/api/generated/auth/auth";
 import { safeCall } from "@/api/err/safe-call";
 import { extractToken, setToken } from "@/api/auth.token";

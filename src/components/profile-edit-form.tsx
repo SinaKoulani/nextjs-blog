@@ -7,7 +7,7 @@ import { Field, FieldGroup, FieldLabel } from "@/components/shadcn/ui/field";
 import { Input } from "@/components/shadcn/ui/input";
 import { updateMyProfile } from "@/api/services/public/profile.service";
 import { clearToken } from "@/api/auth.token";
-import { profileSchema } from "@/lib/validations/profile-test";
+import { profileSchema } from "@/lib/validations/profile.test";
 import type { UpdateMyProfileDto } from "@/api/generated/nestBlogApi.schemas";
 import type { User } from "@/types/user.type";
 

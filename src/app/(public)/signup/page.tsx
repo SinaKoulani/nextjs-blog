@@ -3,7 +3,7 @@
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { SignupForm } from "@/components/shadcn/signup-form";
-import { signupSchema } from "@/lib/validations/auth-test";
+import { signupSchema } from "@/lib/validations/auth.test";
 import { getAuth } from "@/api/generated/auth/auth";
 import { safeCall } from "@/api/err/safe-call";
 import { extractToken, setToken } from "@/api/auth.token";

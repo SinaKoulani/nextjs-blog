@@ -5,7 +5,7 @@ import { Button } from "@/components/shadcn/ui/button";
 import { Field, FieldGroup, FieldLabel } from "@/components/shadcn/ui/field";
 import { Input } from "@/components/shadcn/ui/input";
 import { changeMyPassword } from "@/api/services/auth.service";
-import { changePasswordSchema } from "@/lib/validations/password-test";
+import { changePasswordSchema } from "@/lib/validations/password.test";
 
 const FIELDS = [
   "currentPassword",

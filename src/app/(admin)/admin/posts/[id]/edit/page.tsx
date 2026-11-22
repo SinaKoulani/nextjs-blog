@@ -1,11 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { Editor } from "@tinymce/tinymce-react";
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { fetchAdminPost, updatePost } from "@/api/services/admin/posts.service";
-import { SLUG_PATTERN } from "@/lib/validations/post-test";
+import { SLUG_PATTERN } from "@/lib/validations/post.test";
 
 export default function EditPostPage() {
   const params = useParams<{ id: string }>();
@@ -13,7 +12,6 @@ export default function EditPostPage() {
   const [title, setTitle] = useState("");
   const [slug, setSlug] = useState("");
   const [excerpt, setExcerpt] = useState("");
-  const [content, setContent] = useState("");
   const [message, setMessage] = useState("");
 
   const [isLoading, setIsLoading] = useState(true);
@@ -124,12 +122,21 @@ export default function EditPostPage() {
           <p className="mt-1 text-sm text-[#828997]">Update your blog post.</p>
         </div>
 
-        <Link
-          href="/admin/posts"
-          className="text-sm font-medium text-[#828997] transition-colors hover:text-[#d19a66]"
-        >
-          Back to posts
-        </Link>
+        <div className="flex items-center gap-4">
+          <Link
+            href={`/admin/posts/${params.id}/edit/tinyMCE`}
+            className="text-sm font-medium text-[#d19a66] transition-colors hover:text-[#e5ad7b]"
+          >
+            Edit content
+          </Link>
+
+          <Link
+            href="/admin/posts"
+            className="text-sm font-medium text-[#828997] transition-colors hover:text-[#d19a66]"
+          >
+            Back to posts
+          </Link>
+        </div>
       </div>
 
       <form
@@ -193,57 +200,6 @@ export default function EditPostPage() {
           <p className="mt-1.5 text-xs text-[#5c6370]">
             The current update schema describes excerpt as an object, so text
             cannot be safely sent with the documented contract.
-          </p>
-        </div>
-
-        <div>
-          <label
-            htmlFor="content"
-            className="mb-2 block text-sm font-medium text-[#abb2bf]"
-          >
-            Content
-          </label>
-
-          <div className="overflow-hidden rounded-lg border border-[#3e4451] bg-white">
-            <Editor
-              id="content"
-              value={content}
-              onEditorChange={setContent}
-              init={{
-                height: 500,
-                menubar: true,
-                plugins: [
-                  "advlist",
-                  "autolink",
-                  "lists",
-                  "link",
-                  "image",
-                  "charmap",
-                  "preview",
-                  "anchor",
-                  "searchreplace",
-                  "visualblocks",
-                  "code",
-                  "fullscreen",
-                  "insertdatetime",
-                  "media",
-                  "table",
-                  "help",
-                  "wordcount",
-                ],
-                toolbar:
-                  "undo redo | blocks | bold italic underline | " +
-                  "alignleft aligncenter alignright alignjustify | " +
-                  "bullist numlist | link image media table | code fullscreen | removeformat",
-                branding: false,
-                promotion: false,
-              }}
-            />
-          </div>
-
-          <p className="mt-1.5 text-xs text-[#5c6370]">
-            The Blocks API does not document its response shape, so existing
-            content cannot be safely loaded or updated here.
           </p>
         </div>
 
