@@ -1,120 +1,42 @@
-import sanitizeHtml from "sanitize-html";
+import { describe, expect, it } from "vitest";
+import { sanitizePostHtml } from "./tinyMCE-html";
 
-/**
- * Tags that the TinyMCE editor in the admin panel can produce.
- * Anything not listed here is removed (allowlist approach).
- */
-const ALLOWED_TAGS = [
-  "p",
-  "br",
-  "hr",
-  "strong",
-  "b",
-  "em",
-  "i",
-  "u",
-  "s",
-  "sub",
-  "sup",
-  "span",
-  "h1",
-  "h2",
-  "h3",
-  "h4",
-  "h5",
-  "h6",
-  "ul",
-  "ol",
-  "li",
-  "blockquote",
-  "pre",
-  "code",
-  "a",
-  "table",
-  "caption",
-  "thead",
-  "tbody",
-  "tfoot",
-  "tr",
-  "th",
-  "td",
-];
+describe("sanitizePostHtml", () => {
+  it("removes script tags", () => {
+    const result = sanitizePostHtml(
+      '<p>Hello</p><script>alert("XSS")</script>',
+    );
 
-/** Text alignment values the editor can emit. */
-const TEXT_ALIGN_VALUES = [/^(left|right|center|justify)$/];
+    expect(result).not.toContain("<script>");
+    expect(result).toContain("Hello");
+  });
 
-/** Strict size values (for example 100% or 480px) for table dimensions. */
-const SIZE_VALUES = [/^\d{1,4}(\.\d+)?(px|%)$/];
+  it("removes event handlers", () => {
+    const result = sanitizePostHtml(
+      '<img src="x" onerror="alert(1)"><p onclick="alert(1)">Hello</p>',
+    );
 
-/** Style rules shared by every element that supports alignment. */
-const ALIGNABLE_STYLES = { "text-align": TEXT_ALIGN_VALUES };
+    expect(result).not.toContain("onerror");
+    expect(result).not.toContain("onclick");
+  });
 
-const SANITIZE_OPTIONS: sanitizeHtml.IOptions = {
-  allowedTags: ALLOWED_TAGS,
-  allowedAttributes: {
-    a: ["href", "title", "target", "rel"],
-    p: ["style"],
-    h1: ["style"],
-    h2: ["style"],
-    h3: ["style"],
-    h4: ["style"],
-    h5: ["style"],
-    h6: ["style"],
-    li: ["style"],
-    table: ["style"],
-    th: ["style", "colspan", "rowspan"],
-    td: ["style", "colspan", "rowspan"],
-  },
-  allowedStyles: {
-    p: ALIGNABLE_STYLES,
-    h1: ALIGNABLE_STYLES,
-    h2: ALIGNABLE_STYLES,
-    h3: ALIGNABLE_STYLES,
-    h4: ALIGNABLE_STYLES,
-    h5: ALIGNABLE_STYLES,
-    h6: ALIGNABLE_STYLES,
-    li: ALIGNABLE_STYLES,
-    th: ALIGNABLE_STYLES,
-    td: ALIGNABLE_STYLES,
-    table: {
-      width: SIZE_VALUES,
-      height: SIZE_VALUES,
-      "border-collapse": [/^(collapse|separate)$/],
-    },
-  },
-  allowedSchemes: ["http", "https", "mailto", "tel"],
-  allowedSchemesAppliedToAttributes: ["href"],
-  allowProtocolRelative: false,
-  transformTags: {
-    a: (tagName, attribs) => {
-      const nextAttribs: Record<string, string> = {
-        ...attribs,
-        rel: "noopener noreferrer nofollow",
-      };
+  it("removes javascript URLs", () => {
+    const result = sanitizePostHtml('<a href="javascript:alert(1)">Click</a>');
 
-      if (nextAttribs.target && nextAttribs.target !== "_blank") {
-        delete nextAttribs.target;
-      }
+    expect(result).not.toContain("javascript:");
+  });
 
-      return { tagName, attribs: nextAttribs };
-    },
-  },
-};
+  it("removes iframe tags", () => {
+    const result = sanitizePostHtml(
+      '<iframe src="https://example.com"></iframe><p>Hello</p>',
+    );
 
-/**
- * Sanitizes the HTML produced by the TinyMCE editor before it is rendered.
- *
- * Only the tags, attributes, styles and URL schemes in the allowlist survive.
- * Scripts, iframes, images, event handlers and `javascript:` links are removed.
- * The result is safe to pass to `dangerouslySetInnerHTML`.
- *
- * @param html - Raw HTML stored in a text block.
- * @returns Sanitized HTML, or an empty string when there is no content.
- */
-export function sanitizePostHtml(html: string | null | undefined): string {
-  if (!html) {
-    return "";
-  }
+    expect(result).not.toContain("<iframe");
+    expect(result).toContain("Hello");
+  });
 
-  return sanitizeHtml(html, SANITIZE_OPTIONS);
-}
+  it("returns an empty string for empty input", () => {
+    expect(sanitizePostHtml("")).toBe("");
+    expect(sanitizePostHtml(null)).toBe("");
+  });
+});

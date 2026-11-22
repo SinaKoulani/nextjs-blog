@@ -5,7 +5,7 @@ import { connection } from "next/server";
 import { fetchPublishedPost } from "@/api/services/public/posts.service";
 import { fetchInitialBlocks } from "@/api/services/public/blocks.service";
 import { PostViewTracker } from "@/components/post-view-tracker";
-import { sanitizePostHtml } from "@/lib/tinyMCE-html.test";
+import { sanitizePostHtml } from "@/lib/tinyMCE-html";
 import type { Block } from "@/types/block.type";
 
 /**

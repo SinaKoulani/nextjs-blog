@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Editor } from "@tinymce/tinymce-react";
-import { Suspense, useState } from "react";
+import { Suspense, useState, useRef } from "react";
 import { createBlock } from "@/api/services/admin/block.service";
 
 /**
@@ -11,10 +11,12 @@ import { createBlock } from "@/api/services/admin/block.service";
  * HTML with no visible text is considered empty.
  */
 function hasEditorContent(content: string): boolean {
-  return content
-    .replace(/<[^>]*>/g, "")
-    .replace(/&nbsp;/gi, "")
-    .trim().length > 0;
+  const document = new DOMParser().parseFromString(content, "text/html");
+
+  return (
+    (document.body.textContent ?? "").replace(/[\s\u00A0\u200B\uFEFF]/g, "")
+      .length > 0
+  );
 }
 
 /**
@@ -27,7 +29,7 @@ function TinyMCECreateContent() {
   const [content, setContent] = useState("");
   const [message, setMessage] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
-
+  const isSubmittingRef = useRef(false);
   if (!Number.isInteger(postId) || postId <= 0) {
     return (
       <div className="mx-auto max-w-4xl space-y-4">
@@ -44,6 +46,9 @@ function TinyMCECreateContent() {
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+
+    if (isSubmittingRef.current) return;
+
     setMessage("");
 
     if (!hasEditorContent(content)) {
@@ -51,20 +56,28 @@ function TinyMCECreateContent() {
       return;
     }
 
+    isSubmittingRef.current = true;
     setIsSubmitting(true);
-    const response = await createBlock(postId, {
-      type: "text",
-      content,
-      position: 1,
-    });
-    setIsSubmitting(false);
 
-    if (!response.isOK) {
-      setMessage(response.error.displayMessage);
-      return;
+    try {
+      const response = await createBlock(postId, {
+        type: "text",
+        content,
+        position: 1,
+      });
+
+      if (!response.isOK) {
+        setMessage(response.error.displayMessage);
+        return;
+      }
+
+      router.push("/admin/posts");
+    } catch {
+      setMessage("Something went wrong. Please try again.");
+    } finally {
+      isSubmittingRef.current = false;
+      setIsSubmitting(false);
     }
-
-    router.push("/admin/posts");
   }
 
   return (

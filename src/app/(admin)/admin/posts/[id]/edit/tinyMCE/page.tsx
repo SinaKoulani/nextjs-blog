@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { Editor } from "@tinymce/tinymce-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createBlock, updateBlock } from "@/api/services/admin/block.service";
 import { fetchInitialBlocks } from "@/api/services/public/blocks.service";
 import type { Block } from "@/types/block.type";
@@ -24,10 +24,12 @@ function findLowestTextBlock(blocks: Block[]): Block | null {
  * HTML with no visible text is considered empty.
  */
 function hasEditorContent(content: string): boolean {
-  return content
-    .replace(/<[^>]*>/g, "")
-    .replace(/&nbsp;/gi, "")
-    .trim().length > 0;
+  const document = new DOMParser().parseFromString(content, "text/html");
+
+  return (
+    (document.body.textContent ?? "").replace(/[\s\u00A0\u200B\uFEFF]/g, "")
+      .length > 0
+  );
 }
 
 /**
@@ -44,6 +46,7 @@ export default function EditPostTinyMCEPage() {
   const [isBlockLoadFailed, setIsBlockLoadFailed] = useState(false);
   const [isBlockRefreshFailed, setIsBlockRefreshFailed] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const isSubmittingRef = useRef(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -81,6 +84,9 @@ export default function EditPostTinyMCEPage() {
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+
+    if (isSubmittingRef.current) return;
+
     setMessage("");
 
     if (!hasEditorContent(content)) {
@@ -93,102 +99,56 @@ export default function EditPostTinyMCEPage() {
       return;
     }
 
+    isSubmittingRef.current = true;
     setIsSubmitting(true);
-    const response = textBlock
-      ? await updateBlock(textBlock.id, { content })
-      : await createBlock(postId, {
-          type: "text",
-          content,
-          position: 1,
-        });
 
-    if (!response.isOK) {
-      setIsSubmitting(false);
-      setMessage(response.error.displayMessage);
-      return;
-    }
+    try {
+      const response = textBlock
+        ? await updateBlock(textBlock.id, { content })
+        : await createBlock(postId, {
+            type: "text",
+            content,
+            position: 1,
+          });
 
-    if (!textBlock) {
-      const refreshed = await fetchInitialBlocks(postId);
-
-      if (!refreshed.isOK) {
-        setIsSubmitting(false);
-        setIsBlockRefreshFailed(true);
-        setMessage(
-          "Content was saved, but the page could not refresh the block.",
-        );
+      if (!response.isOK) {
+        setMessage(response.error.displayMessage);
         return;
       }
 
-      const refreshedTextBlock = findLowestTextBlock(refreshed.data);
-      setIsSubmitting(false);
+      if (!textBlock) {
+        const refreshed = await fetchInitialBlocks(postId);
 
-      if (!refreshedTextBlock) {
-        setIsBlockRefreshFailed(true);
-        setMessage(
-          "Content was saved, but the page could not refresh the block.",
-        );
-        return;
+        if (!refreshed.isOK) {
+          setIsBlockRefreshFailed(true);
+          setMessage(
+            "Content was saved, but the page could not refresh the block.",
+          );
+          return;
+        }
+
+        const refreshedTextBlock = findLowestTextBlock(refreshed.data);
+
+        if (!refreshedTextBlock) {
+          setIsBlockRefreshFailed(true);
+          setMessage(
+            "Content was saved, but the page could not refresh the block.",
+          );
+          return;
+        }
+
+        setTextBlock(refreshedTextBlock);
+        setIsBlockRefreshFailed(false);
       }
 
-      setTextBlock(refreshedTextBlock);
-      setIsBlockRefreshFailed(false);
       setMessage("Content saved successfully.");
-      return;
+    } catch {
+      setMessage("Something went wrong. Please try again.");
+    } finally {
+      isSubmittingRef.current = false;
+      setIsSubmitting(false);
     }
-
-    setIsSubmitting(false);
-    setMessage("Content saved successfully.");
   }
-
-  if (!isPostIdValid) {
-    return (
-      <div className="mx-auto max-w-4xl space-y-4">
-        <p
-          className="rounded-lg border border-[#3e4451] bg-[#21252b] px-4 py-3 text-sm text-[#d19a66]"
-          role="alert"
-        >
-          A valid post ID is required.
-        </p>
-        <Link
-          href={`/admin/posts/${params.id}/edit`}
-          className="text-sm font-medium text-[#828997] transition-colors hover:text-[#d19a66]"
-        >
-          Back to edit
-        </Link>
-      </div>
-    );
-  }
-
-  if (isLoading) {
-    return (
-      <div className="mx-auto max-w-4xl">
-        <div className="rounded-2xl border border-[#3e4451] bg-[#21252b] p-8 text-center text-sm text-[#828997]">
-          Loading content...
-        </div>
-      </div>
-    );
-  }
-
-  if (isBlockLoadFailed) {
-    return (
-      <div className="mx-auto max-w-4xl space-y-4">
-        <p
-          className="rounded-lg border border-[#3e4451] bg-[#21252b] px-4 py-3 text-sm text-[#d19a66]"
-          role="alert"
-        >
-          {message}
-        </p>
-        <Link
-          href={`/admin/posts/${params.id}/edit`}
-          className="text-sm font-medium text-[#828997] transition-colors hover:text-[#d19a66]"
-        >
-          Back to edit
-        </Link>
-      </div>
-    );
-  }
-
   return (
     <div className="mx-auto max-w-4xl space-y-8">
       <div className="flex items-center justify-between gap-4">
