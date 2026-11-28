@@ -124,9 +124,7 @@ export default function AdminAnalyticsPage() {
     ? getNumber(analytics, "totalCategories", "categories")
     : 0;
 
-  const totalTags = analytics
-    ? getNumber(analytics, "totalTags", "tags")
-    : 0;
+  const totalTags = analytics ? getNumber(analytics, "totalTags", "tags") : 0;
 
   return (
     <div className="mx-auto max-w-7xl space-y-8">
@@ -154,7 +152,11 @@ export default function AdminAnalyticsPage() {
 
       {!isLoading && !error && analytics && (
         <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          <AnalyticsCard title="Total Views" value={totalViews} />
+          <AnalyticsCard
+            title="Total Views"
+            value={totalViews}
+            href="/admin/analytics/views"
+          />
           <AnalyticsCard title="Total Posts" value={totalPosts} />
           <AnalyticsCard title="Users" value={totalUsers} />
           <AnalyticsCard
@@ -162,11 +164,7 @@ export default function AdminAnalyticsPage() {
             value={totalCategories}
             href="/admin/categories"
           />
-          <AnalyticsCard
-            title="Tags"
-            value={totalTags}
-            href="/admin/tags"
-          />
+          <AnalyticsCard title="Tags" value={totalTags} href="/admin/tags" />
         </section>
       )}
 

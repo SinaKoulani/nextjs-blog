@@ -5,6 +5,11 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { createPost } from "@/api/services/admin/posts.service";
+import {
+  attachMediaToPost,
+  uploadMedia,
+  validateImageFile,
+} from "@/api/services/media.service";
 import { createPostSchema } from "@/lib/validations/post.test";
 
 function parseIds(value: string): number[] {
@@ -25,6 +30,10 @@ export default function NewPostPage() {
   const [message, setMessage] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isPostCreatedWithoutId, setIsPostCreatedWithoutId] = useState(false);
+  const [coverFile, setCoverFile] = useState<File | null>(null);
+  const [createdPostId, setCreatedPostId] = useState<number | null>(null);
+  const [uploadedCoverId, setUploadedCoverId] = useState<number | null>(null);
+  const [coverAttached, setCoverAttached] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const submitIntentRef = useRef<"list" | "docs">("list");
@@ -38,9 +47,22 @@ export default function NewPostPage() {
   }, [previewUrl]);
 
   function handleImageChange(event: React.ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0];
+    const file = event.target.files?.[0] ?? null;
 
     if (!file) {
+      setCoverFile(null);
+      return;
+    }
+
+    const fileError = validateImageFile(file);
+    if (fileError) {
+      setMessage(fileError);
+      event.target.value = "";
+      setCoverFile(null);
+      if (previewUrl) {
+        URL.revokeObjectURL(previewUrl);
+      }
+      setPreviewUrl(null);
       return;
     }
 
@@ -48,6 +70,8 @@ export default function NewPostPage() {
       URL.revokeObjectURL(previewUrl);
     }
 
+    setMessage("");
+    setCoverFile(file);
     setPreviewUrl(URL.createObjectURL(file));
   }
 
@@ -57,6 +81,9 @@ export default function NewPostPage() {
     }
 
     setPreviewUrl(null);
+    setCoverFile(null);
+    setUploadedCoverId(null);
+    setCoverAttached(false);
 
     if (fileInputRef.current) {
       fileInputRef.current.value = "";
@@ -86,35 +113,85 @@ export default function NewPostPage() {
 
     setIsSubmitting(true);
 
-    const response = await createPost({
-      title: parsed.data.title,
-      excerpt: parsed.data.excerpt,
-      isPublished: parsed.data.isPublished,
-      categoryIds: parseIds(categoryIds),
-      tagIds: parseIds(tagIds),
-    });
+    let postId = createdPostId;
+
+    if (postId === null) {
+      const response = await createPost({
+        title: parsed.data.title,
+        excerpt: parsed.data.excerpt,
+        isPublished: parsed.data.isPublished,
+        categoryIds: parseIds(categoryIds),
+        tagIds: parseIds(tagIds),
+      });
+
+      if (!response.isOK) {
+        setIsSubmitting(false);
+        setMessage(response.error.displayMessage);
+        return;
+      }
+
+      postId = response.data.id;
+      setCreatedPostId(postId);
+    }
+
+    if (coverFile && postId === null) {
+      setIsSubmitting(false);
+      setIsPostCreatedWithoutId(true);
+      setMessage(
+        "Post was created, but its ID was not returned, so the cover image cannot be attached.",
+      );
+      return;
+    }
+
+    if (coverFile && postId !== null && !coverAttached) {
+      let mediaId = uploadedCoverId;
+
+      if (mediaId === null) {
+        const uploadResult = await uploadMedia(coverFile);
+        if (!uploadResult.isOK) {
+          setIsSubmitting(false);
+          setMessage(
+            `Post created, but cover upload failed: ${uploadResult.error.displayMessage}`,
+          );
+          return;
+        }
+
+        mediaId = uploadResult.data;
+        setUploadedCoverId(mediaId);
+      }
+
+      const attachResult = await attachMediaToPost(postId, { mediaId });
+      if (!attachResult.isOK) {
+        setIsSubmitting(false);
+        setMessage(
+          `Post created, but the cover image could not be attached: ${attachResult.error.displayMessage}`,
+        );
+        return;
+      }
+
+      setCoverAttached(true);
+    }
 
     setIsSubmitting(false);
 
-    if (!response.isOK) {
-      setMessage(response.error.displayMessage);
+    if (postId !== null && submitIntentRef.current === "list") {
+      router.push("/admin/posts");
+      return;
+    }
+
+    if (postId !== null) {
+      router.push(`/admin/posts/new/tinyMCE?postId=${postId}`);
       return;
     }
 
     if (submitIntentRef.current === "list") {
       router.push("/admin/posts");
-      return;
+    } else {
+      setIsPostCreatedWithoutId(true);
+      setMessage(
+        "Post was created, but its ID was not returned, so docs cannot be added yet. You can add content later from the post edit page.",
+      );
     }
-
-    if (response.data.id !== null) {
-      router.push(`/admin/posts/new/tinyMCE?postId=${response.data.id}`);
-      return;
-    }
-
-    setIsPostCreatedWithoutId(true);
-    setMessage(
-      "Post was created, but its ID was not returned, so docs cannot be added yet. You can add content later from the post edit page.",
-    );
   }
 
   return (
@@ -231,12 +308,13 @@ export default function NewPostPage() {
             type="file"
             accept="image/*"
             onChange={handleImageChange}
+            disabled={createdPostId !== null}
             className="block w-full cursor-pointer rounded-lg border border-[#3e4451] bg-[#282c34] text-sm text-[#abb2bf] file:mr-4 file:border-0 file:border-r file:border-[#3e4451] file:bg-[#21252b] file:px-4 file:py-2.5 file:text-sm file:font-medium file:text-[#d19a66] hover:file:bg-[#282c34]"
           />
 
           <p className="mt-1.5 text-xs text-[#5c6370]">
-            Image preview only. The current API does not accept a cover image
-            field yet.
+            Images up to 5 MB are uploaded and attached after the post is
+            created.
           </p>
 
           {previewUrl && (
@@ -253,6 +331,7 @@ export default function NewPostPage() {
               <button
                 type="button"
                 onClick={clearImage}
+                disabled={createdPostId !== null}
                 className="text-xs font-medium text-[#828997] hover:text-[#d19a66]"
               >
                 Remove image
@@ -295,10 +374,14 @@ export default function NewPostPage() {
             onClick={() => {
               submitIntentRef.current = "list";
             }}
-            disabled={isSubmitting || isPostCreatedWithoutId}
+            disabled={isSubmitting || isPostCreatedWithoutId || coverAttached}
             className="rounded-lg bg-[#d19a66] px-5 py-2.5 text-sm font-semibold text-[#282c34] transition-colors hover:bg-[#e5ad7b] disabled:cursor-not-allowed disabled:opacity-50"
           >
-            {isSubmitting ? "Creating..." : "Create Post"}
+            {isSubmitting
+              ? "Saving..."
+              : createdPostId !== null
+                ? "Retry"
+                : "Create Post"}
           </button>
 
           <button
@@ -306,10 +389,14 @@ export default function NewPostPage() {
             onClick={() => {
               submitIntentRef.current = "docs";
             }}
-            disabled={isSubmitting || isPostCreatedWithoutId}
+            disabled={isSubmitting || isPostCreatedWithoutId || coverAttached}
             className="rounded-lg border border-[#d19a66] px-5 py-2.5 text-sm font-semibold text-[#d19a66] transition-colors hover:bg-[#d19a66]/10 disabled:cursor-not-allowed disabled:opacity-50"
           >
-            {isSubmitting ? "Creating..." : "Add docs"}
+            {isSubmitting
+              ? "Saving..."
+              : createdPostId !== null
+                ? "Retry"
+                : "Add docs"}
           </button>
         </div>
       </form>

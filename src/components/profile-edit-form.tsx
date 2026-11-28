@@ -1,11 +1,18 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import Image from "next/image";
+import { useEffect, useState, type ChangeEvent, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/shadcn/ui/button";
 import { Field, FieldGroup, FieldLabel } from "@/components/shadcn/ui/field";
 import { Input } from "@/components/shadcn/ui/input";
 import { updateMyProfile } from "@/api/services/public/profile.service";
+import {
+  getMediaAccessUrl,
+  updateMyAvatar,
+  uploadMedia,
+  validateImageFile,
+} from "@/api/services/media.service";
 import { clearToken } from "@/api/auth.token";
 import { profileSchema } from "@/lib/validations/profile.test";
 import type { UpdateMyProfileDto } from "@/api/generated/nestBlogApi.schemas";
@@ -37,6 +44,48 @@ export function ProfileEditForm({
   const [errors, setErrors] = useState<Partial<Record<FieldName, string>>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [avatarFile, setAvatarFile] = useState<File | null>(null);
+  /**
+   * this is for user profile photo
+   */
+  const [avatarPreviewUrl, setAvatarPreviewUrl] = useState<string | null>(null);
+  const avatarUrl =
+    avatarPreviewUrl ?? getMediaAccessUrl(user.profile?.avatarMedia?.id);
+
+  useEffect(() => {
+    return () => {
+      if (avatarPreviewUrl) {
+        URL.revokeObjectURL(avatarPreviewUrl);
+      }
+    };
+  }, [avatarPreviewUrl]);
+
+  function handleAvatarChange(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0] ?? null;
+
+    if (avatarPreviewUrl) {
+      URL.revokeObjectURL(avatarPreviewUrl);
+    }
+
+    if (!file) {
+      setAvatarFile(null);
+      setAvatarPreviewUrl(null);
+      return;
+    }
+
+    const fileError = validateImageFile(file);
+    if (fileError) {
+      setFormError(fileError);
+      event.target.value = "";
+      setAvatarFile(null);
+      setAvatarPreviewUrl(null);
+      return;
+    }
+
+    setFormError(null);
+    setAvatarFile(file);
+    setAvatarPreviewUrl(URL.createObjectURL(file));
+  }
 
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -68,22 +117,49 @@ export function ProfileEditForm({
       }
     }
 
-    if (Object.keys(payload).length === 0) {
+    if (Object.keys(payload).length === 0 && !avatarFile) {
       onCancelAction();
       return;
     }
 
     setIsSubmitting(true);
-    const result = await updateMyProfile(payload);
-    setIsSubmitting(false);
 
-    if (!result.isOK) {
-      if (result.error.statusCode === 401) {
-        clearToken();
-        router.replace("/login");
+    if (Object.keys(payload).length > 0) {
+      const result = await updateMyProfile(payload);
+
+      if (!result.isOK) {
+        setIsSubmitting(false);
+        if (result.error.statusCode === 401) {
+          clearToken();
+          router.replace("/login");
+          return;
+        }
+        setFormError(result.error.displayMessage);
         return;
       }
-      setFormError(result.error.displayMessage);
+    }
+
+    if (avatarFile) {
+      const uploadResult = await uploadMedia(avatarFile);
+      if (!uploadResult.isOK) {
+        setIsSubmitting(false);
+        setFormError(uploadResult.error.displayMessage);
+        return;
+      }
+
+      const avatarResult = await updateMyAvatar({
+        mediaId: uploadResult.data,
+      });
+      if (!avatarResult.isOK) {
+        setIsSubmitting(false);
+        setFormError(avatarResult.error.displayMessage);
+        return;
+      }
+    }
+
+    setIsSubmitting(false);
+    if (!avatarFile && Object.keys(payload).length === 0) {
+      onCancelAction();
       return;
     }
 
@@ -101,6 +177,32 @@ export function ProfileEditForm({
             {formError}
           </div>
         ) : null}
+
+        <Field>
+          <FieldLabel htmlFor="avatar">Profile picture</FieldLabel>
+          <Input
+            id="avatar"
+            type="file"
+            accept="image/*"
+            onChange={handleAvatarChange}
+            disabled={isSubmitting}
+          />
+          <p className="text-xs text-muted-foreground">
+            Image files up to 5 MB.
+          </p>
+          {avatarUrl ? (
+            <div className="relative h-20 w-20 overflow-hidden rounded-full border border-border">
+              <Image
+                src={avatarUrl}
+                alt="Profile picture preview"
+                fill
+                sizes="80px"
+                unoptimized
+                className="object-cover"
+              />
+            </div>
+          ) : null}
+        </Field>
 
         <Field className="grid grid-cols-2 gap-4">
           <Field>

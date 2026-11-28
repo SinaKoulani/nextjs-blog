@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -7,6 +8,7 @@ import { RequireAuth } from "@/components/require-auth";
 import { LogoutButton } from "@/components/logout-button";
 import { ProfileEditForm } from "@/components/profile-edit-form";
 import { fetchMyProfile } from "@/api/services/public/profile.service";
+import { getMediaAccessUrl } from "@/api/services/media.service";
 import { clearToken } from "@/api/auth.token";
 import type { User } from "@/types/user.type";
 
@@ -80,6 +82,14 @@ function ProfileContent() {
     setState({ status: "error", message: result.error.displayMessage });
   }
 
+  /**
+   * Get profile photo
+   */
+  const avatarUrl =
+    state.status === "ready"
+      ? getMediaAccessUrl(state.user.profile?.avatarMedia?.id)
+      : null;
+
   return (
     <main className="mx-auto flex min-h-screen max-w-4xl flex-col px-6 py-16">
       <div className="mb-10 flex items-center justify-between">
@@ -130,8 +140,19 @@ function ProfileContent() {
             />
           ) : (
             <>
-              <div className="mb-5 flex h-16 w-16 items-center justify-center rounded-full bg-foreground text-lg font-semibold text-background">
-                {getInitials(state.user)}
+              <div className="relative mb-5 flex h-16 w-16 items-center justify-center overflow-hidden rounded-full bg-foreground text-lg font-semibold text-background">
+                {avatarUrl ? (
+                  <Image
+                    src={avatarUrl}
+                    alt={`${getName(state.user)} avatar`}
+                    fill
+                    sizes="64px"
+                    unoptimized
+                    className="object-cover"
+                  />
+                ) : (
+                  getInitials(state.user)
+                )}
               </div>
               <h2 className="text-xl font-semibold">{getName(state.user)}</h2>
               {state.user.bio ? (

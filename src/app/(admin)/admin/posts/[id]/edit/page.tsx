@@ -1,9 +1,15 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { fetchAdminPost, updatePost } from "@/api/services/admin/posts.service";
+import {
+  attachMediaToPost,
+  uploadMedia,
+  validateImageFile,
+} from "@/api/services/media.service";
 import { SLUG_PATTERN } from "@/lib/validations/post.test";
 
 export default function EditPostPage() {
@@ -13,9 +19,21 @@ export default function EditPostPage() {
   const [slug, setSlug] = useState("");
   const [excerpt, setExcerpt] = useState("");
   const [message, setMessage] = useState("");
+  const [imageFile, setImageFile] = useState<File | null>(null);
+  const [imagePreviewUrl, setImagePreviewUrl] = useState<string | null>(null);
+  const [uploadedMediaId, setUploadedMediaId] = useState<number | null>(null);
+  const [imageAttached, setImageAttached] = useState(false);
 
   const [isLoading, setIsLoading] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  useEffect(() => {
+    return () => {
+      if (imagePreviewUrl) {
+        URL.revokeObjectURL(imagePreviewUrl);
+      }
+    };
+  }, [imagePreviewUrl]);
 
   useEffect(() => {
     async function loadPost() {
@@ -43,6 +61,31 @@ export default function EditPostPage() {
 
     loadPost();
   }, [params.id]);
+
+  function handleImageChange(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0] ?? null;
+
+    if (!file) {
+      return;
+    }
+
+    const fileError = validateImageFile(file);
+    if (fileError) {
+      setMessage(fileError);
+      event.target.value = "";
+      return;
+    }
+
+    if (imagePreviewUrl) {
+      URL.revokeObjectURL(imagePreviewUrl);
+    }
+
+    setMessage("");
+    setImageFile(file);
+    setUploadedMediaId(null);
+    setImageAttached(false);
+    setImagePreviewUrl(URL.createObjectURL(file));
+  }
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -98,7 +141,38 @@ export default function EditPostPage() {
       return;
     }
 
+    if (imageFile && !imageAttached) {
+      let mediaId = uploadedMediaId;
+
+      if (mediaId === null) {
+        const uploadResult = await uploadMedia(imageFile);
+        if (!uploadResult.isOK) {
+          setIsSubmitting(false);
+          setMessage(
+            `Post updated, but image upload failed: ${uploadResult.error.displayMessage}`,
+          );
+          return;
+        }
+
+        mediaId = uploadResult.data;
+        setUploadedMediaId(mediaId);
+      }
+
+      const postId = Number(params.id);
+      const attachResult = await attachMediaToPost(postId, { mediaId });
+      if (!attachResult.isOK) {
+        setIsSubmitting(false);
+        setMessage(
+          `Post updated, but the image could not be attached: ${attachResult.error.displayMessage}`,
+        );
+        return;
+      }
+
+      setImageAttached(true);
+    }
+
     setMessage("Post updated successfully.");
+    setIsSubmitting(false);
   }
 
   if (isLoading) {
@@ -201,6 +275,36 @@ export default function EditPostPage() {
             The current update schema describes excerpt as an object, so text
             cannot be safely sent with the documented contract.
           </p>
+        </div>
+
+        <div>
+          <label
+            htmlFor="postImage"
+            className="mb-2 block text-sm font-medium text-[#abb2bf]"
+          >
+            Add post image
+          </label>
+          <input
+            id="postImage"
+            type="file"
+            accept="image/*"
+            onChange={handleImageChange}
+            disabled={imageAttached || isSubmitting}
+            className="block w-full cursor-pointer rounded-lg border border-[#3e4451] bg-[#282c34] text-sm text-[#abb2bf] file:mr-4 file:border-0 file:border-r file:border-[#3e4451] file:bg-[#21252b] file:px-4 file:py-2.5 file:text-sm file:font-medium file:text-[#d19a66] hover:file:bg-[#282c34]"
+          />
+          <p className="mt-1.5 text-xs text-[#5c6370]">
+            Images up to 5 MB are uploaded and attached to this post.
+          </p>
+          {imagePreviewUrl ? (
+            <div className="relative mt-4 h-40 w-64 overflow-hidden rounded-lg border border-[#3e4451]">
+              <Image
+                src={imagePreviewUrl}
+                alt="Post image preview"
+                fill
+                className="object-cover"
+              />
+            </div>
+          ) : null}
         </div>
 
         {message && (

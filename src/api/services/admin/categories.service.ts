@@ -2,7 +2,7 @@ import { getCategories } from "@/api/generated/categories/categories";
 import type {
   CreateCategoryDto,
   UpdateCategoryDto,
-} from "@/api/generated/nestBlogApi.schemas";
+} from "@/api/generated/nestBlogApi2API.schemas";
 import { safeCall } from "@/api/err/safe-call";
 import type { HttpResponseType } from "@/api/err/http-response";
 

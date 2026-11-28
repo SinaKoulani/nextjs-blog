@@ -1,16 +1,16 @@
 import { getAnalytics } from "@/api/generated/analytics/analytics";
 import type {
-  AnalyticsControllerGetPostAnalyticsParams,
+  AnalyticsControllerGetPostStatsParams,
   AnalyticsControllerGetPopularPostsParams,
   AnalyticsControllerGetDailyViewsParams,
-} from "@/api/generated/nestBlogApi.schemas";
+} from "@/api/generated/nestBlogApi2API.schemas";
 import { safeCall } from "@/api/err/safe-call";
 import type { HttpResponseType } from "@/api/err/http-response";
 
 const {
   analyticsControllerRecordVisit,
   analyticsControllerGetOverview,
-  analyticsControllerGetPostAnalytics,
+  analyticsControllerGetPostStats,
   analyticsControllerGetPopularPosts,
   analyticsControllerGetDailyViews,
 } = getAnalytics();
@@ -37,13 +37,10 @@ export function fetchAnalyticsOverview(): Promise<HttpResponseType<unknown>> {
 
 export function fetchPostAnalytics(
   postId: number,
-  params?: AnalyticsControllerGetPostAnalyticsParams,
+  params?: AnalyticsControllerGetPostStatsParams,
 ): Promise<HttpResponseType<unknown>> {
   return safeCall(async () => {
-    const data: unknown = await analyticsControllerGetPostAnalytics(
-      postId,
-      params,
-    );
+    const data: unknown = await analyticsControllerGetPostStats(postId, params);
 
     if (typeof data !== "object" || data === null || Array.isArray(data)) {
       throw new Error(
