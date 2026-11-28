@@ -1,0 +1,33 @@
+[1mdiff --git a/src/api/services/public/posts.service.ts b/src/api/services/public/posts.service.ts[m
+[1mindex 74435e1..46d8955 100644[m
+[1m--- a/src/api/services/public/posts.service.ts[m
+[1m+++ b/src/api/services/public/posts.service.ts[m
+[36m@@ -14,11 +14,16 @@[m [mexport function fetchPublishedPosts([m
+   return safeCall(async () => {[m
+     const data: unknown = await postsControllerFindPublished(params);[m
+ [m
+[31m-    if (!Array.isArray(data)) {[m
+[31m-      throw new Error("Unexpected response shape from GET /posts");[m
+[32m+[m[32m    if ([m
+[32m+[m[32m      typeof data !== "object" ||[m
+[32m+[m[32m      data === null ||[m
+[32m+[m[32m      !("posts" in data) ||[m
+[32m+[m[32m      !Array.isArray(data.posts)[m
+[32m+[m[32m    ) {[m
+[32m+[m[32m      throw new Error("Invalid response from GET /posts");[m
+     }[m
+ [m
+[31m-    return data as Post[];[m
+[32m+[m[32m    return data.posts as Post[];[m
+   });[m
+ }[m
+ [m
+[36m@@ -28,7 +33,7 @@[m [mexport const fetchPublishedPost = cache([m
+       const data: unknown = await postsControllerFindPublishedOne(id);[m
+ [m
+       if (typeof data !== "object" || data === null || Array.isArray(data)) {[m
+[31m-        throw new Error("Unexpected response shape from GET /posts/{id}");[m
+[32m+[m[32m        throw new Error("Invalid response from GET /posts/{id}");[m
+       }[m
+ [m
+       return data as Post;[m

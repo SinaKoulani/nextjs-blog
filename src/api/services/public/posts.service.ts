@@ -14,11 +14,16 @@ export function fetchPublishedPosts(
   return safeCall(async () => {
     const data: unknown = await postsControllerFindPublished(params);
 
-    if (!Array.isArray(data)) {
-      throw new Error("Unexpected response shape from GET /posts");
+    if (
+      typeof data !== "object" ||
+      data === null ||
+      !("items" in data) ||
+      !Array.isArray(data.items)
+    ) {
+      throw new Error("Invalid response from GET /posts");
     }
 
-    return data as Post[];
+    return data.items as Post[];
   });
 }
 
@@ -28,7 +33,7 @@ export const fetchPublishedPost = cache(
       const data: unknown = await postsControllerFindPublishedOne(id);
 
       if (typeof data !== "object" || data === null || Array.isArray(data)) {
-        throw new Error("Unexpected response shape from GET /posts/{id}");
+        throw new Error("Invalid response from GET /posts/{id}");
       }
 
       return data as Post;
