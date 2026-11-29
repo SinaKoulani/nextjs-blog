@@ -7,7 +7,8 @@ import { fetchInitialBlocks } from "@/api/services/public/blocks.service";
 import { PostViewTracker } from "@/components/post-view-tracker";
 import { sanitizePostHtml } from "@/lib/tinyMCE-html";
 import type { Block } from "@/types/block.type";
-
+import Image from "next/image";
+import { getMediaAccessUrl } from "@/api/services/media.service";
 /**
  * Route props passed to the individual post page.
  */
@@ -119,6 +120,10 @@ async function PostContent({ params }: PostPageProps) {
   }
 
   const post = postResult.data;
+  //this is for post cover image
+  const coverImage = post.images?.[0];
+  const coverImageUrl = coverImage ? getMediaAccessUrl(coverImage.id) : null;
+
   const createdAt = formatDate(post.createdAt);
   const blocks = blocksResult.isOK
     ? [...blocksResult.data].sort((a, b) => a.position - b.position)
@@ -135,6 +140,20 @@ async function PostContent({ params }: PostPageProps) {
       </Link>
 
       <article className="mt-8">
+        {coverImageUrl ? (
+          <div className="relative mb-8 aspect-video w-full overflow-hidden rounded-2xl">
+            <Image
+              src={coverImageUrl}
+              alt={post.title}
+              fill
+              priority
+              unoptimized
+              className="object-cover"
+              sizes="(max-width: 768px) 100vw, 768px"
+            />
+          </div>
+        ) : null}
+
         <h1 className="text-4xl font-semibold tracking-tight">{post.title}</h1>
 
         {createdAt ? (

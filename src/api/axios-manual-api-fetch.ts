@@ -4,6 +4,7 @@ import {
   extractToken,
   getToken,
   markSessionExpired,
+  setToken,
 } from "@/api/auth.token";
 
 declare module "axios" {
@@ -20,11 +21,7 @@ const AUTH_PATHS_THAT_SKIP_REFRESH = [
   "/auth/change-password",
 ];
 
-const PUBLIC_AUTH_PATHS = [
-  "/auth/login",
-  "/auth/register",
-  "/auth/refresh",
-];
+const PUBLIC_AUTH_PATHS = ["/auth/login", "/auth/register", "/auth/refresh"];
 
 let refreshPromise: Promise<string | null> | null = null;
 
@@ -103,6 +100,12 @@ AXIOS_INSTANCE.interceptors.response.use(
       clearToken();
       return Promise.reject(error);
     }
+
+    /**
+     * this is for the refresh token
+     * it sets new token before check the last token
+     */
+    setToken(refreshedToken);
 
     config.headers.Authorization = `Bearer ${refreshedToken}`;
     return AXIOS_INSTANCE.request(config);
