@@ -16,8 +16,8 @@ const {
 export const MAX_IMAGE_SIZE_BYTES = 5 * 1024 * 1024;
 
 export function validateImageFile(file: File): string | null {
-  if (!file.type.startsWith("image/")) {
-    return "Choose an image file.";
+  if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+    return "Choose a JPEG, PNG, or WebP image.";
   }
 
   if (file.size > MAX_IMAGE_SIZE_BYTES) {

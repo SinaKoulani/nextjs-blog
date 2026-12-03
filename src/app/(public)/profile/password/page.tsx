@@ -8,7 +8,7 @@ import { ChangePasswordForm } from "@/components/change-password-form";
 export default function ChangePasswordPage() {
   return (
     <RequireAuth>
-      <main className="mx-auto flex min-h-screen max-w-xl flex-col px-6 py-16">
+      <main className="mx-auto flex w-full flex-1 max-w-xl flex-col px-6 py-16">
         <div className="mb-10 flex items-center justify-between">
           <h1 className="text-3xl font-semibold tracking-tight">
             Change password

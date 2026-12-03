@@ -113,9 +113,12 @@ AXIOS_INSTANCE.interceptors.response.use(
 );
 
 export const customInstance = <T>(config: AxiosRequestConfig): Promise<T> => {
-  const isRefreshRequest = config.url?.includes("/auth/refresh") ?? false;
+  const needsCredentials = ["/auth/login", "/auth/refresh"].some((path) =>
+    config.url?.includes(path),
+  );
+
   return AXIOS_INSTANCE({
     ...config,
-    withCredentials: config.withCredentials ?? isRefreshRequest,
+    withCredentials: config.withCredentials ?? needsCredentials,
   }).then(({ data }) => data);
 };

@@ -1,6 +1,12 @@
 import Link from "next/link";
 import { connection } from "next/server";
-import { fetchPublishedPosts } from "@/api/services/public/posts.service";
+import {
+  fetchPublishedPost,
+  fetchPublishedPosts,
+} from "@/api/services/public/posts.service";
+import { HomeAccountAction } from "@/components/home-account-action";
+import { HomePostCarousel } from "@/components/home-post-carousel";
+import { getMediaAccessUrl } from "@/api/services/media.service";
 import type { Post } from "@/types/post.type";
 
 function formatDate(iso: string): string | null {
@@ -27,15 +33,27 @@ export default async function Home() {
   const result = await fetchPublishedPosts({
     sortBy: "createdAt",
     sortOrder: "DESC",
+    limit: 50,
   });
 
   const posts = result.isOK ? [...result.data].sort(byNewest) : [];
   const featured = posts[0];
-  const latest = posts.slice(1, 4);
+  const latest = posts.slice(1);
   const featuredDate = featured ? formatDate(featured.createdAt) : null;
+  const featuredDetails = featured ? await fetchPublishedPost(featured.id) : null;
+  const featuredCover = featuredDetails?.isOK
+    ? featuredDetails.data.images?.[0]
+    : undefined;
+  const featuredCoverBaseUrl = featuredCover
+    ? getMediaAccessUrl(featuredCover.id)
+    : null;
+  const featuredCoverUrl =
+    featuredCoverBaseUrl && featuredCover
+      ? `${featuredCoverBaseUrl}?v=${encodeURIComponent(featuredCover.updatedAt)}`
+      : null;
 
   return (
-    <main className="min-h-screen bg-background text-foreground">
+    <main className="flex-1 bg-background text-foreground">
       <section
         className={`mx-auto grid max-w-6xl gap-10 px-6 py-16 md:py-24 ${
           featured ? "md:grid-cols-[1.25fr_0.75fr]" : ""
@@ -59,12 +77,7 @@ export default async function Home() {
             >
               Read the latest
             </Link>
-            <Link
-              href="/signup"
-              className="inline-flex rounded-full border border-border px-5 py-3 text-sm font-medium text-foreground"
-            >
-              Create account
-            </Link>
+            <HomeAccountAction />
           </div>
 
           {!featured ? (
@@ -80,6 +93,20 @@ export default async function Home() {
               Featured story
             </div>
             <div className="space-y-4">
+              {featuredCoverUrl ? (
+                <Link
+                  href={`/posts/${featured.id}`}
+                  className="block overflow-hidden rounded-2xl"
+                  aria-label={`View ${featured.title}`}
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={featuredCoverUrl}
+                    alt={featured.title}
+                    className="h-28 w-full object-cover"
+                  />
+                </Link>
+              ) : null}
               <div className="rounded-2xl bg-linear-to-br from-[#323842] via-[#282c34] to-[#21252b] p-6 text-[#d7dae0]">
                 <h2 className="text-2xl font-semibold">{featured.title}</h2>
               </div>
@@ -114,38 +141,7 @@ export default async function Home() {
               View all
             </Link>
           </div>
-          <div className="grid gap-6 md:grid-cols-3">
-            {latest.map((post) => {
-              const createdAt = formatDate(post.createdAt);
-
-              return (
-                <article
-                  key={post.id}
-                  className="rounded-2xl border border-border bg-card p-5 shadow-sm"
-                >
-                  {createdAt ? (
-                    <p className="mb-4 text-xs uppercase tracking-[0.12em] text-muted-foreground">
-                      {createdAt}
-                    </p>
-                  ) : null}
-                  <h3 className="text-xl font-semibold leading-snug text-foreground">
-                    {post.title}
-                  </h3>
-                  {post.excerpt ? (
-                    <p className="mt-3 text-sm leading-7 text-muted-foreground">
-                      {post.excerpt}
-                    </p>
-                  ) : null}
-                  <Link
-                    href={`/posts/${post.id}`}
-                    className="mt-5 inline-flex text-sm font-medium text-foreground"
-                  >
-                    Read article →
-                  </Link>
-                </article>
-              );
-            })}
-          </div>
+          <HomePostCarousel posts={latest} />
         </section>
       ) : null}
     </main>

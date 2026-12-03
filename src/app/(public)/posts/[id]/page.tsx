@@ -7,7 +7,6 @@ import { fetchInitialBlocks } from "@/api/services/public/blocks.service";
 import { PostViewTracker } from "@/components/post-view-tracker";
 import { sanitizePostHtml } from "@/lib/tinyMCE-html";
 import type { Block } from "@/types/block.type";
-import Image from "next/image";
 import { getMediaAccessUrl } from "@/api/services/media.service";
 /**
  * Route props passed to the individual post page.
@@ -105,7 +104,7 @@ async function PostContent({ params }: PostPageProps) {
     }
 
     return (
-      <main className="mx-auto flex min-h-screen max-w-3xl flex-col px-6 py-16">
+      <main className="mx-auto flex w-full flex-1 max-w-3xl flex-col px-6 py-16">
         <Link
           href="/posts"
           className="text-sm text-muted-foreground hover:underline"
@@ -122,7 +121,12 @@ async function PostContent({ params }: PostPageProps) {
   const post = postResult.data;
   //this is for post cover image
   const coverImage = post.images?.[0];
-  const coverImageUrl = coverImage ? getMediaAccessUrl(coverImage.id) : null;
+  const coverImageBaseUrl = coverImage
+    ? getMediaAccessUrl(coverImage.id)
+    : null;
+  const coverImageUrl = coverImageBaseUrl
+    ? `${coverImageBaseUrl}?v=${encodeURIComponent(coverImage?.updatedAt ?? "1")}`
+    : null;
 
   const createdAt = formatDate(post.createdAt);
   const blocks = blocksResult.isOK
@@ -130,7 +134,7 @@ async function PostContent({ params }: PostPageProps) {
     : [];
 
   return (
-    <main className="mx-auto flex min-h-screen max-w-3xl flex-col px-6 py-16">
+    <main className="mx-auto flex w-full flex-1 max-w-3xl flex-col px-6 py-16">
       <PostViewTracker postId={postId} />
       <Link
         href="/posts"
@@ -142,14 +146,11 @@ async function PostContent({ params }: PostPageProps) {
       <article className="mt-8">
         {coverImageUrl ? (
           <div className="relative mb-8 aspect-video w-full overflow-hidden rounded-2xl">
-            <Image
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
               src={coverImageUrl}
               alt={post.title}
-              fill
-              priority
-              unoptimized
-              className="object-cover"
-              sizes="(max-width: 768px) 100vw, 768px"
+              className="h-full w-full object-cover"
             />
           </div>
         ) : null}
@@ -196,7 +197,7 @@ export default function PostPage({ params }: PostPageProps) {
   return (
     <Suspense
       fallback={
-        <main className="mx-auto flex min-h-screen max-w-3xl flex-col px-6 py-16">
+        <main className="mx-auto flex w-full flex-1 max-w-3xl flex-col px-6 py-16">
           <Link
             href="/posts"
             className="text-sm text-muted-foreground hover:underline"

@@ -2,25 +2,28 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { fetchAdminPost, updatePost } from "@/api/services/admin/posts.service";
 import {
   attachMediaToPost,
+  getMediaAccessUrl,
   uploadMedia,
   validateImageFile,
 } from "@/api/services/media.service";
-import { SLUG_PATTERN } from "@/lib/validations/post.test";
 
 export default function EditPostPage() {
   const params = useParams<{ id: string }>();
+  const router = useRouter();
 
   const [title, setTitle] = useState("");
   const [slug, setSlug] = useState("");
   const [excerpt, setExcerpt] = useState("");
+  const [isPublished, setIsPublished] = useState(false);
   const [message, setMessage] = useState("");
   const [imageFile, setImageFile] = useState<File | null>(null);
   const [imagePreviewUrl, setImagePreviewUrl] = useState<string | null>(null);
+  const [existingImageUrl, setExistingImageUrl] = useState<string | null>(null);
   const [uploadedMediaId, setUploadedMediaId] = useState<number | null>(null);
   const [imageAttached, setImageAttached] = useState(false);
 
@@ -56,6 +59,10 @@ export default function EditPostPage() {
       setTitle(response.data.title);
       setSlug(response.data.slug);
       setExcerpt(response.data.excerpt ?? "");
+      setIsPublished(response.data.isPublished);
+      setExistingImageUrl(
+        getMediaAccessUrl(response.data.images?.[0]?.id) ?? null,
+      );
       setIsLoading(false);
     }
 
@@ -92,7 +99,6 @@ export default function EditPostPage() {
     setMessage("");
 
     const trimmedTitle = title.trim();
-    const trimmedSlug = slug.trim();
     const trimmedExcerpt = excerpt.trim();
 
     if (!trimmedTitle) {
@@ -102,16 +108,6 @@ export default function EditPostPage() {
 
     if (trimmedTitle.length > 200) {
       setMessage("Title is too long.");
-      return;
-    }
-
-    if (trimmedSlug && !SLUG_PATTERN.test(trimmedSlug)) {
-      setMessage("Slug must use lowercase letters, numbers and dashes only.");
-      return;
-    }
-
-    if (trimmedSlug.length > 250) {
-      setMessage("Slug is too long.");
       return;
     }
 
@@ -131,12 +127,12 @@ export default function EditPostPage() {
 
     const response = await updatePost(id, {
       title: trimmedTitle,
-      slug: trimmedSlug || undefined,
+      excerpt: trimmedExcerpt || null,
+      isPublished,
     });
 
-    setIsSubmitting(false);
-
     if (!response.isOK) {
+      setIsSubmitting(false);
       setMessage(response.error.displayMessage);
       return;
     }
@@ -171,8 +167,8 @@ export default function EditPostPage() {
       setImageAttached(true);
     }
 
-    setMessage("Post updated successfully.");
     setIsSubmitting(false);
+    router.push("/admin/posts");
   }
 
   if (isLoading) {
@@ -245,13 +241,13 @@ export default function EditPostPage() {
           <input
             id="slug"
             value={slug}
-            onChange={(event) => setSlug(event.target.value)}
+            readOnly
             className="w-full rounded-lg border border-[#3e4451] bg-[#282c34] px-3 py-2.5 text-sm text-[#d7dae0] outline-none transition-colors placeholder:text-[#5c6370] focus:border-[#d19a66]"
-            placeholder="post-slug"
           />
 
           <p className="mt-1.5 text-xs text-[#5c6370]">
-            Use lowercase letters, numbers and dashes only.
+            Generated automatically when the post is created and cannot be
+            changed here.
           </p>
         </div>
 
@@ -272,10 +268,19 @@ export default function EditPostPage() {
             placeholder="Short description of the post"
           />
           <p className="mt-1.5 text-xs text-[#5c6370]">
-            The current update schema describes excerpt as an object, so text
-            cannot be safely sent with the documented contract.
+            Optional short description shown with the post.
           </p>
         </div>
+
+        <label className="flex items-center gap-3">
+          <input
+            type="checkbox"
+            checked={isPublished}
+            onChange={(event) => setIsPublished(event.target.checked)}
+            className="h-4 w-4 accent-[#d19a66]"
+          />
+          <span className="text-sm text-[#abb2bf]">Published</span>
+        </label>
 
         <div>
           <label
@@ -302,6 +307,15 @@ export default function EditPostPage() {
                 alt="Post image preview"
                 fill
                 className="object-cover"
+              />
+            </div>
+          ) : existingImageUrl ? (
+            <div className="relative mt-4 h-40 w-64 overflow-hidden rounded-lg border border-[#3e4451]">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={existingImageUrl}
+                alt="Current post image"
+                className="h-full w-full object-cover"
               />
             </div>
           ) : null}

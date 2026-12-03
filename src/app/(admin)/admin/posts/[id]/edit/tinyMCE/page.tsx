@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import { Editor } from "@tinymce/tinymce-react";
 import { useEffect, useRef, useState } from "react";
 import { createBlock, updateBlock } from "@/api/services/admin/block.service";
@@ -37,6 +37,7 @@ function hasEditorContent(content: string): boolean {
  */
 export default function EditPostTinyMCEPage() {
   const params = useParams<{ id: string }>();
+  const router = useRouter();
   const postId = Number(params.id);
   const isPostIdValid = Number.isInteger(postId) && postId > 0;
   const [content, setContent] = useState("");
@@ -44,7 +45,6 @@ export default function EditPostTinyMCEPage() {
   const [message, setMessage] = useState("");
   const [isLoading, setIsLoading] = useState(true);
   const [isBlockLoadFailed, setIsBlockLoadFailed] = useState(false);
-  const [isBlockRefreshFailed, setIsBlockRefreshFailed] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const isSubmittingRef = useRef(false);
 
@@ -116,32 +116,7 @@ export default function EditPostTinyMCEPage() {
         return;
       }
 
-      if (!textBlock) {
-        const refreshed = await fetchInitialBlocks(postId);
-
-        if (!refreshed.isOK) {
-          setIsBlockRefreshFailed(true);
-          setMessage(
-            "Content was saved, but the page could not refresh the block.",
-          );
-          return;
-        }
-
-        const refreshedTextBlock = findLowestTextBlock(refreshed.data);
-
-        if (!refreshedTextBlock) {
-          setIsBlockRefreshFailed(true);
-          setMessage(
-            "Content was saved, but the page could not refresh the block.",
-          );
-          return;
-        }
-
-        setTextBlock(refreshedTextBlock);
-        setIsBlockRefreshFailed(false);
-      }
-
-      setMessage("Content saved successfully.");
+      router.push("/admin/posts");
     } catch {
       setMessage("Something went wrong. Please try again.");
     } finally {
@@ -233,7 +208,7 @@ export default function EditPostTinyMCEPage() {
         <div className="flex justify-end">
           <button
             type="submit"
-            disabled={isSubmitting || isBlockRefreshFailed}
+            disabled={isSubmitting}
             className="rounded-lg bg-[#d19a66] px-5 py-2.5 text-sm font-semibold text-[#282c34] transition-colors hover:bg-[#e5ad7b] disabled:cursor-not-allowed disabled:opacity-50"
           >
             {isSubmitting ? "Saving..." : "Save Content"}

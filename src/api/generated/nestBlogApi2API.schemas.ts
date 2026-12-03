@@ -113,7 +113,7 @@ export interface CreatePostDto {
  * @maxLength 500
  * @nullable
  */
-export type UpdatePostDtoExcerpt = { [key: string]: unknown } | null;
+export type UpdatePostDtoExcerpt = string | null;
 
 export interface UpdatePostDto {
   /**

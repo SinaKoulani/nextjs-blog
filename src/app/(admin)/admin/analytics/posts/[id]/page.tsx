@@ -8,6 +8,7 @@ import {
   fetchPostAnalytics,
   getPostViewCount,
 } from "@/api/services/admin/analytics.service";
+import { ViewsAnalyticsChart } from "@/components/admin/analytics/views-chart";
 import type { Post } from "@/types/post.type";
 
 type PostDetailsState =
@@ -137,6 +138,12 @@ export default function AdminPostDetailsPage() {
           {views === null ? "Unavailable" : views.toLocaleString()}
         </p>
       </section>
+
+      <ViewsAnalyticsChart
+        postId={state.post.id}
+        title="Post Views"
+        description="Track this post's views over a selected date range."
+      />
 
       {metrics.length > 0 ? (
         <section className="space-y-3">

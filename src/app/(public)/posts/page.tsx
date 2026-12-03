@@ -2,12 +2,16 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { connection } from "next/server";
-import type { PostsControllerFindPublishedParams } from "@/api/generated/nestBlogApi.schemas";
-import { fetchPublishedPosts } from "@/api/services/public/posts.service";
+import type { PostsControllerFindPublishedParams } from "@/api/generated/nestBlogApi2API.schemas";
+import {
+  fetchPublishedPost,
+  fetchPublishedPostsPage,
+} from "@/api/services/public/posts.service";
 import {
   fetchPublicCategories,
   fetchPublicTags,
 } from "@/api/services/public/taxonomy.service";
+import { PublicPostList } from "@/components/public-post-list";
 
 export const metadata: Metadata = {
   title: "Posts",
@@ -102,20 +106,6 @@ function parseFilters(params: SearchParams) {
   };
 }
 
-function formatDate(iso: string): string | null {
-  const date = new Date(iso);
-
-  if (Number.isNaN(date.getTime())) {
-    return null;
-  }
-
-  return date.toLocaleDateString("en-US", {
-    year: "numeric",
-    month: "long",
-    day: "numeric",
-  });
-}
-
 async function PostsContent({
   searchParams,
 }: {
@@ -126,13 +116,31 @@ async function PostsContent({
   const filters = parseFilters(await searchParams);
 
   const [postsResult, categoriesResult, tagsResult] = await Promise.all([
-    filters.searchTooLong ? Promise.resolve(null) : fetchPublishedPosts(filters.query),
+    filters.searchTooLong
+      ? Promise.resolve(null)
+      : fetchPublishedPostsPage(filters.query),
     fetchPublicCategories(),
     fetchPublicTags(),
   ]);
 
   const categories = categoriesResult.isOK ? categoriesResult.data : [];
   const tags = tagsResult.isOK ? tagsResult.data : [];
+  const categoryLoadError = categoriesResult.isOK
+    ? ""
+    : categoriesResult.error.displayMessage;
+  const tagLoadError = tagsResult.isOK ? "" : tagsResult.error.displayMessage;
+  const postsWithImages =
+    postsResult?.isOK
+      ? await Promise.all(
+          postsResult.data.items.map(async (post) => {
+            const detailResult = await fetchPublishedPost(post.id);
+
+            return detailResult.isOK
+              ? { ...post, images: detailResult.data.images }
+              : post;
+          }),
+        )
+      : [];
 
   return (
     <>
@@ -149,37 +157,33 @@ async function PostsContent({
           className="w-full rounded-md border bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-ring md:col-span-2"
         />
 
-        {categories.length > 0 ? (
-          <select
-            name="categoryId"
-            defaultValue={filters.categoryId?.toString() ?? ""}
-            aria-label="Category"
-            className="w-full rounded-md border bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-ring"
-          >
-            <option value="">All categories</option>
-            {categories.map((category) => (
-              <option key={category.id} value={category.id}>
-                {category.name}
-              </option>
-            ))}
-          </select>
-        ) : null}
+        <select
+          name="categoryId"
+          defaultValue={filters.categoryId?.toString() ?? ""}
+          aria-label="Category"
+          className="w-full rounded-md border bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-ring"
+        >
+          <option value="">All categories</option>
+          {categories.map((category) => (
+            <option key={category.id} value={category.id}>
+              {category.name}
+            </option>
+          ))}
+        </select>
 
-        {tags.length > 0 ? (
-          <select
-            name="tagId"
-            defaultValue={filters.tagId?.toString() ?? ""}
-            aria-label="Tag"
-            className="w-full rounded-md border bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-ring"
-          >
-            <option value="">All tags</option>
-            {tags.map((tag) => (
-              <option key={tag.id} value={tag.id}>
-                {tag.name}
-              </option>
-            ))}
-          </select>
-        ) : null}
+        <select
+          name="tagId"
+          defaultValue={filters.tagId?.toString() ?? ""}
+          aria-label="Tag"
+          className="w-full rounded-md border bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-ring"
+        >
+          <option value="">All tags</option>
+          {tags.map((tag) => (
+            <option key={tag.id} value={tag.id}>
+              {tag.name}
+            </option>
+          ))}
+        </select>
 
         <select
           name="sort"
@@ -194,6 +198,18 @@ async function PostsContent({
             </option>
           ))}
         </select>
+
+        {categoryLoadError ? (
+          <p role="alert" className="text-sm text-destructive">
+            Could not load categories: {categoryLoadError}
+          </p>
+        ) : null}
+
+        {tagLoadError ? (
+          <p role="alert" className="text-sm text-destructive">
+            Could not load tags: {tagLoadError}
+          </p>
+        ) : null}
 
         <div className="flex gap-3">
           <button
@@ -222,43 +238,19 @@ async function PostsContent({
         <p role="alert" className="mt-6 text-sm text-destructive">
           {postsResult?.error.displayMessage}
         </p>
-      ) : postsResult.data.length === 0 ? (
+      ) : postsResult.data.items.length === 0 ? (
         <p className="mt-6 text-sm text-muted-foreground">
           {filters.hasFilters
             ? "No posts match your filters."
             : "No posts yet."}
         </p>
       ) : (
-        <ul className="mt-10 space-y-4">
-          {postsResult.data.map((post) => {
-            const createdAt = formatDate(post.createdAt);
-
-            return (
-              <li
-                key={post.id}
-                className="rounded-2xl border border-border bg-card p-6"
-              >
-                <h2 className="text-xl font-semibold">
-                  <Link href={`/posts/${post.id}`} className="hover:underline">
-                    {post.title}
-                  </Link>
-                </h2>
-
-                {post.excerpt ? (
-                  <p className="mt-2 text-sm text-muted-foreground">
-                    {post.excerpt}
-                  </p>
-                ) : null}
-
-                {createdAt ? (
-                  <p className="mt-4 text-xs uppercase tracking-[0.2em] text-muted-foreground">
-                    {createdAt}
-                  </p>
-                ) : null}
-              </li>
-            );
-          })}
-        </ul>
+        <PublicPostList
+          key={JSON.stringify(filters.query)}
+          initialPosts={postsWithImages}
+          initialCursor={postsResult.data.nextCursor}
+          query={filters.query}
+        />
       )}
     </>
   );
@@ -270,7 +262,7 @@ export default function PostsPage({
   searchParams: Promise<SearchParams>;
 }) {
   return (
-    <main className="mx-auto flex min-h-screen max-w-4xl flex-col px-6 py-16">
+    <main className="mx-auto flex w-full flex-1 max-w-4xl flex-col px-6 py-16">
       <h1 className="text-4xl font-semibold tracking-tight">Posts</h1>
 
       <Suspense

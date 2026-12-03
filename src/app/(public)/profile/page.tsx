@@ -91,7 +91,7 @@ function ProfileContent() {
       : null;
 
   return (
-    <main className="mx-auto flex min-h-screen max-w-4xl flex-col px-6 py-16">
+    <main className="mx-auto flex w-full flex-1 max-w-4xl flex-col px-6 py-16">
       <div className="mb-10 flex items-center justify-between">
         <div>
           <p className="text-sm uppercase tracking-[0.2em] text-muted-foreground">

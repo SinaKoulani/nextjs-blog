@@ -1,6 +1,11 @@
 const TOKEN_KEY = "auth_token";
 const EXPIRED_KEY = "auth_expired";
-const TOKEN_FIELDS = ["accessToken", "access_token", "token"] as const;
+const TOKEN_FIELDS = [
+  "accessToken",
+  "access_token",
+  "access_Token",
+  "token",
+] as const;
 
 /**
  * Fired on `window` whenever the token is set or cleared in this tab.
@@ -18,6 +23,32 @@ export function getToken(): string | null {
     return null;
   }
   return window.localStorage.getItem(TOKEN_KEY);
+}
+
+export function getTokenRole(token = getToken()): string | null {
+  const payload = token?.split(".")[1];
+  if (!payload) {
+    return null;
+  }
+
+  try {
+    const base64 = payload.replace(/-/g, "+").replace(/_/g, "/");
+    const decoded = atob(base64.padEnd(Math.ceil(base64.length / 4) * 4, "="));
+    const data: unknown = JSON.parse(decoded);
+
+    if (
+      typeof data === "object" &&
+      data !== null &&
+      "role" in data &&
+      typeof data.role === "string"
+    ) {
+      return data.role;
+    }
+  } catch {
+    return null;
+  }
+
+  return null;
 }
 
 export function setToken(token: string): void {

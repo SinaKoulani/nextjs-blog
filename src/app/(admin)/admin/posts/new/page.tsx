@@ -10,21 +10,40 @@ import {
   uploadMedia,
   validateImageFile,
 } from "@/api/services/media.service";
+import {
+  fetchPublicCategories,
+  fetchPublicTags,
+} from "@/api/services/public/taxonomy.service";
 import { createPostSchema } from "@/lib/validations/post.test";
 
-function parseIds(value: string): number[] {
-  return value
-    .split(",")
-    .map((item) => Number(item.trim()))
-    .filter((id) => Number.isInteger(id) && id > 0);
+type TaxonomyOption = {
+  id: number;
+  name: string;
+};
+
+function isTaxonomyOption(value: unknown): value is TaxonomyOption {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    !Array.isArray(value) &&
+    "id" in value &&
+    typeof value.id === "number" &&
+    "name" in value &&
+    typeof value.name === "string"
+  );
 }
 
 export default function NewPostPage() {
   const router = useRouter();
   const [title, setTitle] = useState("");
   const [excerpt, setExcerpt] = useState("");
-  const [categoryIds, setCategoryIds] = useState("");
-  const [tagIds, setTagIds] = useState("");
+  const [categories, setCategories] = useState<TaxonomyOption[]>([]);
+  const [tags, setTags] = useState<TaxonomyOption[]>([]);
+  const [categoryIds, setCategoryIds] = useState<number[]>([]);
+  const [tagIds, setTagIds] = useState<number[]>([]);
+  const [isTaxonomyLoading, setIsTaxonomyLoading] = useState(true);
+  const [categoryLoadError, setCategoryLoadError] = useState("");
+  const [tagLoadError, setTagLoadError] = useState("");
   const [isPublished, setIsPublished] = useState(false);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [message, setMessage] = useState("");
@@ -45,6 +64,47 @@ export default function NewPostPage() {
       }
     };
   }, [previewUrl]);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadTaxonomy() {
+      const [categoriesResult, tagsResult] = await Promise.all([
+        fetchPublicCategories(),
+        fetchPublicTags(),
+      ]);
+
+      if (cancelled) {
+        return;
+      }
+
+      if (!categoriesResult.isOK) {
+        setCategoryLoadError(categoriesResult.error.displayMessage);
+      } else if (!categoriesResult.data.every(isTaxonomyOption)) {
+        setCategoryLoadError("Unexpected response from GET /categories");
+      } else {
+        setCategories(
+          categoriesResult.data.map(({ id, name }) => ({ id, name })),
+        );
+      }
+
+      if (!tagsResult.isOK) {
+        setTagLoadError(tagsResult.error.displayMessage);
+      } else if (!tagsResult.data.every(isTaxonomyOption)) {
+        setTagLoadError("Unexpected response from GET /tags");
+      } else {
+        setTags(tagsResult.data.map(({ id, name }) => ({ id, name })));
+      }
+
+      setIsTaxonomyLoading(false);
+    }
+
+    void loadTaxonomy();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   function handleImageChange(event: React.ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0] ?? null;
@@ -90,6 +150,18 @@ export default function NewPostPage() {
     }
   }
 
+  function resetForm() {
+    setTitle("");
+    setExcerpt("");
+    setCategoryIds([]);
+    setTagIds([]);
+    setIsPublished(false);
+    setMessage("");
+    setIsPostCreatedWithoutId(false);
+    setCreatedPostId(null);
+    clearImage();
+  }
+
   /**
    * Handles the list and docs submit intents for a newly created post.
    * The list intent redirects to the post list, while the docs intent opens
@@ -120,8 +192,8 @@ export default function NewPostPage() {
         title: parsed.data.title,
         excerpt: parsed.data.excerpt,
         isPublished: parsed.data.isPublished,
-        categoryIds: parseIds(categoryIds),
-        tagIds: parseIds(tagIds),
+        categoryIds,
+        tagIds,
       });
 
       if (!response.isOK) {
@@ -174,18 +246,21 @@ export default function NewPostPage() {
 
     setIsSubmitting(false);
 
-    if (postId !== null && submitIntentRef.current === "list") {
-      router.push("/admin/posts");
-      return;
-    }
-
     if (postId !== null) {
-      router.push(`/admin/posts/new/tinyMCE?postId=${postId}`);
+      resetForm();
+
+      if (submitIntentRef.current === "docs") {
+        router.push(`/admin/posts/new/tinyMCE?postId=${postId}`);
+        return;
+      }
+
+      setMessage("Post created successfully.");
       return;
     }
 
     if (submitIntentRef.current === "list") {
-      router.push("/admin/posts");
+      resetForm();
+      setMessage("Post created, but the server did not return its ID.");
     } else {
       setIsPostCreatedWithoutId(true);
       setMessage(
@@ -252,47 +327,101 @@ export default function NewPostPage() {
           />
         </div>
 
-        <div>
-          <label
-            htmlFor="categoryIds"
-            className="mb-2 block text-sm font-medium text-[#abb2bf]"
-          >
-            Category IDs
-          </label>
+        <fieldset className="space-y-3">
+          <legend className="mb-2 text-sm font-medium text-[#abb2bf]">
+            Categories
+          </legend>
+          {isTaxonomyLoading ? (
+            <p className="text-xs text-[#828997]">Loading categories...</p>
+          ) : categoryLoadError ? (
+            <p role="alert" className="text-xs text-red-400">
+              Could not load categories: {categoryLoadError}
+            </p>
+          ) : categories.length === 0 ? (
+            <p className="text-xs text-[#828997]">
+              No categories yet.{" "}
+              <Link
+                href="/admin/categories"
+                className="text-[#d19a66] hover:underline"
+              >
+                Create a category
+              </Link>
+              .
+            </p>
+          ) : (
+            <div className="grid gap-2 sm:grid-cols-2">
+              {categories.map((category) => (
+                <label
+                  key={category.id}
+                  className="flex items-center gap-3 rounded-lg border border-[#3e4451] bg-[#282c34] px-3 py-2"
+                >
+                  <input
+                    type="checkbox"
+                    checked={categoryIds.includes(category.id)}
+                    onChange={() =>
+                      setCategoryIds((current) =>
+                        current.includes(category.id)
+                          ? current.filter((id) => id !== category.id)
+                          : [...current, category.id],
+                      )
+                    }
+                    className="h-4 w-4 accent-[#d19a66]"
+                  />
+                  <span className="text-sm text-[#abb2bf]">
+                    {category.name}
+                  </span>
+                </label>
+              ))}
+            </div>
+          )}
+        </fieldset>
 
-          <input
-            id="categoryIds"
-            value={categoryIds}
-            onChange={(event) => setCategoryIds(event.target.value)}
-            className="w-full rounded-lg border border-[#3e4451] bg-[#282c34] px-3 py-2.5 text-sm text-[#d7dae0] outline-none transition-colors placeholder:text-[#5c6370] focus:border-[#d19a66]"
-            placeholder="Example: 1, 2"
-          />
-
-          <p className="mt-1.5 text-xs text-[#5c6370]">
-            Enter category IDs separated by commas.
-          </p>
-        </div>
-
-        <div>
-          <label
-            htmlFor="tagIds"
-            className="mb-2 block text-sm font-medium text-[#abb2bf]"
-          >
-            Tag IDs
-          </label>
-
-          <input
-            id="tagIds"
-            value={tagIds}
-            onChange={(event) => setTagIds(event.target.value)}
-            className="w-full rounded-lg border border-[#3e4451] bg-[#282c34] px-3 py-2.5 text-sm text-[#d7dae0] outline-none transition-colors placeholder:text-[#5c6370] focus:border-[#d19a66]"
-            placeholder="Example: 1, 2, 3"
-          />
-
-          <p className="mt-1.5 text-xs text-[#5c6370]">
-            Enter tag IDs separated by commas.
-          </p>
-        </div>
+        <fieldset className="space-y-3">
+          <legend className="mb-2 text-sm font-medium text-[#abb2bf]">
+            Tags
+          </legend>
+          {isTaxonomyLoading ? (
+            <p className="text-xs text-[#828997]">Loading tags...</p>
+          ) : tagLoadError ? (
+            <p role="alert" className="text-xs text-red-400">
+              Could not load tags: {tagLoadError}
+            </p>
+          ) : tags.length === 0 ? (
+            <p className="text-xs text-[#828997]">
+              No tags yet.{" "}
+              <Link
+                href="/admin/tags"
+                className="text-[#d19a66] hover:underline"
+              >
+                Create a tag
+              </Link>
+              .
+            </p>
+          ) : (
+            <div className="grid gap-2 sm:grid-cols-2">
+              {tags.map((tag) => (
+                <label
+                  key={tag.id}
+                  className="flex items-center gap-3 rounded-lg border border-[#3e4451] bg-[#282c34] px-3 py-2"
+                >
+                  <input
+                    type="checkbox"
+                    checked={tagIds.includes(tag.id)}
+                    onChange={() =>
+                      setTagIds((current) =>
+                        current.includes(tag.id)
+                          ? current.filter((id) => id !== tag.id)
+                          : [...current, tag.id],
+                      )
+                    }
+                    className="h-4 w-4 accent-[#d19a66]"
+                  />
+                  <span className="text-sm text-[#abb2bf]">{tag.name}</span>
+                </label>
+              ))}
+            </div>
+          )}
+        </fieldset>
 
         <div>
           <label
